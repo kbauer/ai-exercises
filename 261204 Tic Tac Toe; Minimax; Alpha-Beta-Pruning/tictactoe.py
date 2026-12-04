@@ -340,6 +340,15 @@ if __name__ == "__main__":
         random.seed(int(sys.argv[1]))
         test_play(int(sys.argv[1]), *sys.argv[2:])
     else:
+        script = sys.argv[0]
+        print(
+            "Performing automated testplay.",
+            f"  - Run as `{script} ANYTHING` to play interactively.",
+            f"  - Run as `{script} SEED [MOVE ...]` to run non-interactively with",
+            "    SEED (an integer) determining the sequence of random choices among",
+            "    equivalent options by the opponent.",
+            sep="\n",
+        )
         # normal play
         test_play(0, "A3", "B3", "A1", "C2", "B1")
 
@@ -359,3 +368,6 @@ if __name__ == "__main__":
 
         # Intentionally lose
         test_play(2, "B1", "A2", "C3", "B3")
+
+        # Aborted game
+        test_play(3, "B2")

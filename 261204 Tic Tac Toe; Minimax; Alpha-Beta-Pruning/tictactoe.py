@@ -11,7 +11,7 @@ import operator
 import random
 import textwrap
 from collections.abc import Callable, Iterator
-from typing import Literal, assert_never
+from typing import Final, Literal, assert_never
 
 type Triplet = tuple[Coordinates, Coordinates, Coordinates]
 type Coordinates = tuple[Coordinate, Coordinate]
@@ -19,6 +19,8 @@ type Coordinate = Literal[0, 1, 2]
 type Player = Literal["x", "y"]
 type MinmaxResult = tuple[Utility, tuple[Coordinates, ...]]
 type Utility = int
+
+COORDINATE_VALUES: Final = tuple(Coordinate.__value__.__args__)
 
 
 def main():
@@ -91,11 +93,11 @@ def winning_triplet(gamestate: str) -> Triplet | None:
 def possible_triplets() -> Iterator[Triplet]:
     # Note: can't use `range` to generate
     row: Coordinate
-    for row in Coordinate.__value__:
+    for row in COORDINATE_VALUES:
         # Can't use iterator expression for column, would violate triplet type
         yield ((row, 0), (row, 1), (row, 2))
     col: Coordinate
-    for col in Coordinate.__value__:
+    for col in COORDINATE_VALUES:
         yield ((0, col), (1, col), (2, col))
     yield ((0, 0), (1, 1), (2, 2))
     yield ((0, 2), (1, 1), (2, 0))
@@ -105,13 +107,13 @@ def print_state(gamestate: str, *, highlights: set[Coordinates] | None = None) -
     if highlights is None:
         highlights = set()
     parts: list[str] = []
-    for row in Coordinate.__value__:
+    for row in COORDINATE_VALUES:
         if row == 0:
             parts.append("  .-----------.\n")
         else:
             parts.append("  |---|---|---|\n")
         parts.append("  ")
-        for col in Coordinate.__value__:
+        for col in COORDINATE_VALUES:
             parts.append("|")
             symbol = get_state(gamestate, row, col)
             if (row, col) in highlights:
@@ -223,8 +225,8 @@ def get_next_player(gamestate: str) -> Literal["o", "x"]:
 
 
 def possible_moves(gamestate: str) -> Iterator[Coordinates]:
-    for row in Coordinate.__value__:
-        for col in Coordinate.__value__:
+    for row in COORDINATE_VALUES:
+        for col in COORDINATE_VALUES:
             if get_state(gamestate, row, col) == " ":
                 yield (row, col)
 

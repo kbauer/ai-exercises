@@ -7,8 +7,10 @@ Algorithm is x
 
 from __future__ import annotations
 
+import collections
 import operator
 import random
+import sys
 import textwrap
 from collections.abc import Callable, Iterator
 from typing import Final, Literal, assert_never
@@ -109,20 +111,17 @@ def print_state(gamestate: str, *, highlights: set[Coordinates] | None = None) -
     parts: list[str] = []
     for row in COORDINATE_VALUES:
         if row == 0:
-            parts.append("  .-----------.\n")
-        else:
-            parts.append("  |---|---|---|\n")
-        parts.append("  ")
+            parts.append("    1  2  3\n")
+        parts.append(" " + {0: "A", 1: "B", 2: "C"}[row] + " ")
         for col in COORDINATE_VALUES:
-            parts.append("|")
             symbol = get_state(gamestate, row, col)
+            if symbol == " ":
+                symbol = "."
             if (row, col) in highlights:
                 parts.append("[" + symbol + "]")
             else:
                 parts.append(" " + symbol + " ")
-        parts.append("|\n")
-        if row == 2:
-            parts.append("  '-----------'")
+        parts.append("\n")
     print("".join(parts))
 
 
@@ -231,5 +230,29 @@ def possible_moves(gamestate: str) -> Iterator[Coordinates]:
                 yield (row, col)
 
 
-if __name__ == "__main__":
+def test_play():
+    moves = collections.deque(["B2"])
+    global input
+
+    def input(prompt: str) -> str:
+        print(prompt, end="")
+        if moves:
+            move = moves.popleft()
+            print(move)
+            return move
+        else:
+            print("Exit: End of test play reached before game was finished.")
+            sys.exit(1)
+
     main()
+
+    if moves:
+        print("Exit: Game has finished, but moves are pending:", *moves)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        main()
+    else:
+        test_play()

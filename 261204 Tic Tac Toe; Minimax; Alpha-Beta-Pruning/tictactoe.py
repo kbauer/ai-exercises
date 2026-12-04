@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import collections
 import functools
-import operator
 import random
 import sys
 import textwrap
@@ -29,13 +28,16 @@ COORDINATE_VALUES: Final = tuple(Coordinate.__value__.__args__)
 
 def main():
     gamestate = "." * 9
+    print_state(gamestate)
     players_turn = True
     while True:
         if has_winner(gamestate):
             print_winner(gamestate)
             break
+        if all(char != "." for char in gamestate):
+            print("It's a draw.")
+            break
         if players_turn:
-            print_state(gamestate)
             while True:
                 players_move = input("Your move: ")
                 if len(players_move) != 2:
@@ -54,15 +56,29 @@ def main():
                 if col is None:
                     print("Invalid col-value, expected 1, 2, 3")
                     continue
+                if get_state(gamestate, row, col) != ".":
+                    print(f"Field {players_move} already occupied.")
+                    continue
                 gamestate = set_state(gamestate, row, col, "o")
                 print_state(gamestate, highlights={(row, col)})
                 players_turn = False
                 break
         else:
-            _utility, moves = minimax_get_move(gamestate)
-            assert moves, "Empty move sequence"
+            gamestate_counter = [0, 0]
+            _utility, moves = minimax_get_move(
+                gamestate, gamestate_counter=gamestate_counter
+            )
+            assert moves, f"Empty move sequence for state: {gamestate}"
             row, col = random.choice(moves)
-            gamestate = set_state(gamestate, row, col, "o")
+            gamestate = set_state(gamestate, row, col, "x")
+            print(
+                "Your opponents move: {movename} (considered {nstates} gamestates, pruned {npruned} subtrees)".format(
+                    movename=chr(ord("A") + row) + str(col + 1),
+                    nstates=gamestate_counter[0],
+                    npruned=gamestate_counter[1],
+                )
+            )
+
             print_state(gamestate, highlights={(row, col)})
             players_turn = True
 
@@ -168,6 +184,7 @@ def minimax_get_move(
     gamestate: str,
     o_best: Utility = -999,
     x_best: Utility = +999,
+    gamestate_counter: list[int] | None = None,
 ) -> MinmaxResult:
     """
     Calculate the next move of the AI player 'x' using the minimax
@@ -181,6 +198,10 @@ def minimax_get_move(
             The highest value found so far for player o's steps
         x_best ("beta")
             The lowest value found so far for player x's steps
+        gamestate_counter:
+            A list recording the number of game states and the number of pruned subtrees
+            considered during the recursive computation. Should be set to [0, 0]
+            from the top-most caller.
 
     Returns:
         When the game is not finished:
@@ -189,53 +210,55 @@ def minimax_get_move(
         For a terminal state the tuple of moves is empty, and the
         utility is -1 if x has won, +1 is y has won, and 0 for a draw.
     """
+    if gamestate_counter is not None:
+        gamestate_counter[0] += 1
     terminal_utility: Utility | None = get_terminal_state_utility(gamestate)
     if terminal_utility is not None:
         return terminal_utility, ()
 
     current_player = get_next_player(gamestate)
-    gt_or_lt: Callable[[Utility, Utility], bool]
-    parent_best: Utility
-    match current_player:
-        case "o":
-            gt_or_lt = operator.gt
-            parent_best = x_best
-        case "x":
-            gt_or_lt = operator.lt
-            parent_best = o_best
-        case _:
-            assert_never(current_player)
 
-    utility: Utility = parent_best
+    utility: Utility = {"o": -999, "x": +999}[current_player]
     best_moves: list[Coordinates] = []
-    for row, col in possible_moves(gamestate):
+    for row, col in get_possible_moves(gamestate):
         new_state = set_state(gamestate, row, col, current_player)
-        new_utility, _ = minimax_get_move(new_state, o_best, x_best)
+        new_utility, _ = minimax_get_move(new_state, o_best, x_best, gamestate_counter)
 
         # case o -> max/gt/x_best
         #    Assuming optimal play:
         #    In the caller, x chooses a move that minimizes utility.
         #    Here, o chooses a move that maximizes utility.
-        #    x_best is the best utility, x has already found in the caller.
+        #    x_best is the lowest utility, x has already found in the caller.
         #    Hence if any utility here is higher than x_best, o will choose AT LEAST
         #    that utility here, and in the caller x will not choose this branch.
         #    We can therefore stop checking further subtrees (alpha/beta-pruning).
         # case x -> min/lt/o_best:
         #    Same with reverse roles and operators.
-        if gt_or_lt(new_utility, parent_best):
-            return parent_best, ()
-        elif gt_or_lt(new_utility, utility):
-            utility = new_utility
-            match current_player:
-                case "o":
+        match current_player:
+            case "o":
+                if new_utility > x_best:
+                    if gamestate_counter is not None:
+                        gamestate_counter[1] += 1
+                    return new_utility, ()
+                if new_utility > utility:
+                    utility = new_utility
                     o_best = new_utility
-                case "x":
+                    best_moves.clear()
+                if new_utility == utility:
+                    best_moves.append((row, col))
+            case "x":
+                if new_utility < o_best:
+                    if gamestate_counter is not None:
+                        gamestate_counter[1] += 1
+                    return new_utility, ()
+                if new_utility < utility:
+                    utility = new_utility
                     x_best = new_utility
-                case _:
-                    assert_never(current_player)
-            best_moves.clear()
-            best_moves.append((row, col))
-        elif new_utility == utility:
+                    best_moves.clear()
+            case _:
+                assert_never(current_player)
+
+        if new_utility == utility:
             best_moves.append((row, col))
 
     assert best_moves, textwrap.dedent(f"""
@@ -259,7 +282,7 @@ def get_next_player(gamestate: str) -> Player:
         assert False, f"n(o) < n(x) not allowed: {gamestate=}, {n_o=}, {n_x=}"
 
 
-def possible_moves(gamestate: str) -> Iterator[Coordinates]:
+def get_possible_moves(gamestate: str) -> Iterator[Coordinates]:
     for row in COORDINATE_VALUES:
         for col in COORDINATE_VALUES:
             if get_state(gamestate, row, col) == ".":
@@ -294,29 +317,50 @@ def get_terminal_state_utility(gamestate: str) -> Utility | None:
         return None
 
 
-def test_play():
-    moves = collections.deque(["B2"])
+def test_play(seed: int, *moves: str):
+    random.seed(seed)
+    queue = collections.deque(moves)
     global input
 
     def input(prompt: str) -> str:
         print(prompt, end="")
-        if moves:
-            move = moves.popleft()
+        if queue:
+            move = queue.popleft()
             print(move)
             return move
         else:
-            print("Exit: End of test play reached before game was finished.")
-            sys.exit(1)
+            sys.exit("End of test play reached before game was finished.")
 
+    print("\n" + "_" * 70)
     main()
 
-    if moves:
-        print("Exit: Game has finished, but moves are pending:", *moves)
-        sys.exit(1)
+    if queue:
+        sys.exit(f"Exit: Game has finished, but moves are pending: {moves}")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
+    if len(sys.argv) == 2:
         main()
+    elif len(sys.argv) > 2:
+        random.seed(int(sys.argv[1]))
+        test_play(int(sys.argv[1]), *sys.argv[2:])
     else:
-        test_play()
+        # normal play
+        test_play(0, "A3", "B3", "A1", "C2", "B1")
+
+        # Test with some invalid inputs
+        test_play(
+            1,
+            "B2",
+            "B2",  # attempt to reuse field
+            "",  # empty input
+            "hello world",  # invalid input
+            "X0",  # invalid input
+            "A2",
+            "B3",
+            "C3",
+            "C1",
+        )
+
+        # Intentionally lose
+        test_play(2, "B1", "A2", "C3", "B3")

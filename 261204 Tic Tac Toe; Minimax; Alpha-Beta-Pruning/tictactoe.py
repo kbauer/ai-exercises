@@ -146,10 +146,6 @@ def minimax_get_move(
     Calculate the next move of the AI player 'x' using the minimax
     algorithm with alpha-beta pruning.
 
-    Utility function of terminal states is:
-    - +1 if player o ("max") has won
-    - -1 if player x ("min") has won
-
     Arguments:
         gamestate
             The gamestate represented as 9-char string of " ", "o", "x"
@@ -158,7 +154,17 @@ def minimax_get_move(
             The highest value found so far for player o's steps
         x_best ("beta")
             The lowest value found so far for player x's steps
+
+    Returns:
+        When the game is not finished:
+            1. The optimal utility value
+            2. All moves giving that value as a tuple
+        For a terminal state the tuple of moves is empty, and the
+        utility is -1 if x has won, +1 is y has won, and 0 for a draw.
     """
+    terminal_utility: Utility | None = get_terminal_state_utility(gamestate)
+    if terminal_utility is not None:
+        return terminal_utility, ()
 
     current_player = get_next_player(gamestate)
     gt_or_lt: Callable[[Utility, Utility], bool]
@@ -191,7 +197,7 @@ def minimax_get_move(
         #    Same with reverse roles and operators.
         if gt_or_lt(new_utility, parent_best):
             return parent_best, ()
-        if gt_or_lt(new_utility, utility):
+        elif gt_or_lt(new_utility, utility):
             utility = new_utility
             match current_player:
                 case "o":
@@ -231,6 +237,34 @@ def possible_moves(gamestate: str) -> Iterator[Coordinates]:
         for col in COORDINATE_VALUES:
             if get_state(gamestate, row, col) == " ":
                 yield (row, col)
+
+
+def get_terminal_state_utility(gamestate: str) -> Utility | None:
+    """
+    Returns:
+        0 for a draw (all tiles filled, no winner)
+        +1 if o has won
+        -1 if x has won
+        None if the game state is not a terminal state.
+    """
+    triplet: Triplet | None = winning_triplet(gamestate)
+    if triplet is not None:
+        row, col = triplet[0]
+        player = get_state(gamestate, row, col)
+        match player:
+            case "o":
+                return +1
+            case "x":
+                return -1
+            case " ":
+                assert False, "Winning triplets cannot contain empty tiles"
+            case _:
+                assert_never(player)
+    elif all(char in "xo" for char in gamestate):
+        return 0  # a draw
+    else:
+        # Not a terminal state
+        return None
 
 
 def test_play():

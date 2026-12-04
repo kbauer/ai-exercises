@@ -7,10 +7,18 @@ Algorithm is x
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-import math
 import operator
-from typing import Callable, Final, Literal, assert_never
+import random
+import textwrap
+from collections.abc import Callable, Iterator
+from typing import Literal, assert_never
+
+type Triplet = tuple[Coordinates, Coordinates, Coordinates]
+type Coordinates = tuple[Coordinate, Coordinate]
+type Coordinate = Literal[0, 1, 2]
+type Player = Literal["x", "y"]
+type MinmaxResult = tuple[Utility, tuple[Coordinates, ...]]
+type Utility = int
 
 
 def main():
@@ -27,10 +35,13 @@ def main():
                 if len(players_move) != 2:
                     print("Invalid input (wrong length)")
                     continue
-                row, col = (
-                    {"A": 0, "B": 1, "C": 2}.get(players_move[0].upper(), None),
-                    {"1": 0, "2": 1, "3": 2}.get(players_move[1], None),
-                )
+
+                # note: can't use inline dictionaries here, because the inferred type
+                # would be dict[str, int] instead of dict[str, Coordinate].
+                rows: dict[str, Coordinate] = {"A": 0, "B": 1, "C": 2}
+                row: Coordinate | None = rows.get(players_move[0].upper(), None)
+                cols: dict[str, Coordinate] = {"1": 0, "2": 1, "3": 2}
+                col: Coordinate | None = cols.get(players_move[1], None)
                 if row is None:
                     print("Invalid row-value, expected A, B, C")
                     continue
@@ -42,7 +53,9 @@ def main():
                 players_turn = False
                 break
         else:
-            row, col = minimax_get_move(gamestate, "x")
+            _utility, moves = minimax_get_move(gamestate)
+            assert moves, "Empty move sequence"
+            row, col = random.choice(moves)
             gamestate = set_state(gamestate, row, col, "o")
             print_state(gamestate, highlights={(row, col)})
             players_turn = True
@@ -65,12 +78,6 @@ def print_winner(gamestate: str) -> None:
         assert False, f"Invalid state symbol: {symbol}"
 
 
-type Triplet = tuple[Coordinates, Coordinates, Coordinates]
-type Coordinates = tuple[Coordinate, Coordinate]
-type Coordinate = Literal[0, 1, 2]
-COORDINATE_VALUES: Final[list[Coordinate]] = [0, 1, 2]
-
-
 def winning_triplet(gamestate: str) -> Triplet | None:
     for triplet in possible_triplets():
         if any(
@@ -82,13 +89,13 @@ def winning_triplet(gamestate: str) -> Triplet | None:
 
 
 def possible_triplets() -> Iterator[Triplet]:
-    # Note: can't use `range` to generate 
+    # Note: can't use `range` to generate
     row: Coordinate
-    for row in COORDINATE_VALUES:
+    for row in Coordinate.__value__:
         # Can't use iterator expression for column, would violate triplet type
         yield ((row, 0), (row, 1), (row, 2))
     col: Coordinate
-    for col in COORDINATE_VALUES:
+    for col in Coordinate.__value__:
         yield ((0, col), (1, col), (2, col))
     yield ((0, 0), (1, 1), (2, 2))
     yield ((0, 2), (1, 1), (2, 0))
@@ -98,13 +105,13 @@ def print_state(gamestate: str, *, highlights: set[Coordinates] | None = None) -
     if highlights is None:
         highlights = set()
     parts: list[str] = []
-    for row in COORDINATE_VALUES:
+    for row in Coordinate.__value__:
         if row == 0:
             parts.append("  .-----------.\n")
         else:
             parts.append("  |---|---|---|\n")
         parts.append("  ")
-        for col in COORDINATE_VALUES:
+        for col in Coordinate.__value__:
             parts.append("|")
             symbol = get_state(gamestate, row, col)
             if (row, col) in highlights:
@@ -128,9 +135,9 @@ def set_state(gamestate: str, row: Coordinate, col: Coordinate, symbol: str) -> 
 
 def minimax_get_move(
     gamestate: str,
-    o_best=-999,
-    x_best=+999,
-) -> Coordinates:
+    o_best: Utility = -999,
+    x_best: Utility = +999,
+) -> MinmaxResult:
     """
     Calculate the next move of the AI player 'x' using the minimax
     algorithm with alpha-beta pruning.
@@ -149,50 +156,62 @@ def minimax_get_move(
             The lowest value found so far for player x's steps
     """
 
-    next_player = get_next_player(gamestate)
-    match next_player:
+    current_player = get_next_player(gamestate)
+    gt_or_lt: Callable[[Utility, Utility], bool]
+    parent_best: Utility
+    match current_player:
         case "o":
-            max_or_min = max
-            lt_or_gt = operator.lt
-            best_value = -math.inf
+            gt_or_lt = operator.gt
+            parent_best = x_best
         case "x":
-            max_or_min = min
-            lt_or_gt = operator.gt
-            best_value = +math.inf
+            gt_or_lt = operator.lt
+            parent_best = o_best
         case _:
-            assert_never(next_player)
+            assert_never(current_player)
 
-    best_moves: list[Coordinates] | None = None
+    utility: Utility = parent_best
+    best_moves: list[Coordinates] = []
     for row, col in possible_moves(gamestate):
-        new_state = set_state(gamestate, row, col, next_player)
-        value = minimax_value(new_state)
-        if value == best_value:
+        new_state = set_state(gamestate, row, col, current_player)
+        new_utility, _ = minimax_get_move(new_state, o_best, x_best)
+
+        # case o -> max/gt/x_best
+        #    Assuming optimal play:
+        #    In the caller, x chooses a move that minimizes utility.
+        #    Here, o chooses a move that maximizes utility.
+        #    x_best is the best utility, x has already found in the caller.
+        #    Hence if any utility here is higher than x_best, o will choose AT LEAST
+        #    that utility here, and in the caller x will not choose this branch.
+        #    We can therefore stop checking further subtrees (alpha/beta-pruning).
+        # case x -> min/lt/o_best:
+        #    Same with reverse roles and operators.
+        if gt_or_lt(new_utility, parent_best):
+            return parent_best, ()
+        if gt_or_lt(new_utility, utility):
+            utility = new_utility
+            match current_player:
+                case "o":
+                    o_best = new_utility
+                case "x":
+                    x_best = new_utility
+                case _:
+                    assert_never(current_player)
+            best_moves.clear()
+            best_moves.append((row, col))
+        elif new_utility == utility:
             best_moves.append((row, col))
 
+    assert best_moves, textwrap.dedent(f"""
+        Expected at least one move, got empty list:
+        {gamestate=}
+        {o_best=}
+        {x_best=}
+    """)
+
+    return utility, tuple(best_moves)
 
 
-    for row, col in possible_moves(gamestate):
-        new_state = set_state(gamestate, row, col, next_player)
-        best_value = max_or_min(
-            best_value,
-            mini
-        )
-
-    
-    
-    if next_player == "o":
-        best_value = -999
-        for row, col in possible_moves(gamestate):
-            new_state = set_state(gamestate, row, col, next_player)
-
-            best_value = max(
-                minimax_value(gamestate, "o")
-            )
-            value = minimax_get_move(
-                set_state(gamestate, row, col, "o")
-
-
-def get_next_player(gamestate:str) -> Literal["o", "x"]:
+def get_next_player(gamestate: str) -> Literal["o", "x"]:
     n_o = gamestate.count("o")
     n_x = gamestate.count("x")
     if n_o > n_x:
@@ -201,6 +220,13 @@ def get_next_player(gamestate:str) -> Literal["o", "x"]:
         return "o"
     else:
         assert False, f"n(o) < n(x) not allowed: {gamestate=}, {n_o=}, {n_x=}"
+
+
+def possible_moves(gamestate: str) -> Iterator[Coordinates]:
+    for row in Coordinate.__value__:
+        for col in Coordinate.__value__:
+            if get_state(gamestate, row, col) == " ":
+                yield (row, col)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@ Algorithm is x
 from __future__ import annotations
 
 import collections
+import functools
 import operator
 import random
 import sys
@@ -137,6 +138,34 @@ def set_state(gamestate: str, row: Coordinate, col: Coordinate, symbol: str) -> 
     return gamestate[:index] + symbol + gamestate[index + 1 :]
 
 
+def add_traceback_to_exceptions[**P, R](func: Callable[P, R]) -> Callable[P, R]:
+    @functools.wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs):
+        try:
+            return func(*args, **kwargs)
+        except Exception as e:
+            assert e.args and isinstance(e.args[0], str), f".args[0] not a string: {e}"
+            e.args = (
+                e.args[0]
+                + "\nArgTrace: {name}({argstring})".format(
+                    name=getattr(
+                        func, "__qualname__", getattr(func, "__name__", repr(func))
+                    ),
+                    argstring=",".join(
+                        (
+                            *(repr(it) for it in args),
+                            *(f"{k}={v!r}" for k, v in kwargs.items()),
+                        )
+                    ),
+                ),
+                *e.args[1:],
+            )
+            raise
+
+    return wrapper
+
+
+@add_traceback_to_exceptions
 def minimax_get_move(
     gamestate: str,
     o_best: Utility = -999,

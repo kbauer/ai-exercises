@@ -13,12 +13,13 @@ import random
 import sys
 import textwrap
 from collections.abc import Callable, Iterator
-from typing import Final, Literal, assert_never
+from typing import Final, Literal, assert_never, cast
 
 type Triplet = tuple[Coordinates, Coordinates, Coordinates]
 type Coordinates = tuple[Coordinate, Coordinate]
 type Coordinate = Literal[0, 1, 2]
-type Player = Literal["x", "y"]
+type Player = Literal["x", "o"]
+type TileState = Player | Literal[" "]
 type MinmaxResult = tuple[Utility, tuple[Coordinates, ...]]
 type Utility = int
 
@@ -125,8 +126,10 @@ def print_state(gamestate: str, *, highlights: set[Coordinates] | None = None) -
     print("".join(parts))
 
 
-def get_state(gamestate: str, row: Coordinate, col: Coordinate) -> str:
-    return gamestate[row * 3 + col]
+def get_state(gamestate: str, row: Coordinate, col: Coordinate) -> TileState:
+    tile_state = gamestate[row * 3 + col]
+    assert tile_state in " xo"
+    return cast(TileState, tile_state)
 
 
 def set_state(gamestate: str, row: Coordinate, col: Coordinate, symbol: str) -> str:
@@ -212,7 +215,7 @@ def minimax_get_move(
     return utility, tuple(best_moves)
 
 
-def get_next_player(gamestate: str) -> Literal["o", "x"]:
+def get_next_player(gamestate: str) -> Player:
     n_o = gamestate.count("o")
     n_x = gamestate.count("x")
     if n_o > n_x:

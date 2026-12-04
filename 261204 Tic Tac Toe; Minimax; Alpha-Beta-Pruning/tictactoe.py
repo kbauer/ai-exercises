@@ -244,8 +244,6 @@ def minimax_get_move(
                     utility = new_utility
                     o_best = new_utility
                     best_moves.clear()
-                if new_utility == utility:
-                    best_moves.append((row, col))
             case "x":
                 if new_utility < o_best:
                     if gamestate_counter is not None:

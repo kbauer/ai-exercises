@@ -20,7 +20,7 @@ type Triplet = tuple[Coordinates, Coordinates, Coordinates]
 type Coordinates = tuple[Coordinate, Coordinate]
 type Coordinate = Literal[0, 1, 2]
 type Player = Literal["x", "o"]
-type TileState = Player | Literal[" "]
+type TileState = Player | Literal["."]
 type MinmaxResult = tuple[Utility, tuple[Coordinates, ...]]
 type Utility = int
 
@@ -28,7 +28,7 @@ COORDINATE_VALUES: Final = tuple(Coordinate.__value__.__args__)
 
 
 def main():
-    gamestate = " " * 9
+    gamestate = "." * 9
     players_turn = True
     while True:
         if has_winner(gamestate):
@@ -117,8 +117,6 @@ def print_state(gamestate: str, *, highlights: set[Coordinates] | None = None) -
         parts.append(" " + {0: "A", 1: "B", 2: "C"}[row] + " ")
         for col in COORDINATE_VALUES:
             symbol = get_state(gamestate, row, col)
-            if symbol == " ":
-                symbol = "."
             if (row, col) in highlights:
                 parts.append("[" + symbol + "]")
             else:
@@ -129,7 +127,7 @@ def print_state(gamestate: str, *, highlights: set[Coordinates] | None = None) -
 
 def get_state(gamestate: str, row: Coordinate, col: Coordinate) -> TileState:
     tile_state = gamestate[row * 3 + col]
-    assert tile_state in " xo"
+    assert tile_state in ".xo"
     return cast(TileState, tile_state)
 
 
@@ -177,7 +175,7 @@ def minimax_get_move(
 
     Arguments:
         gamestate
-            The gamestate represented as 9-char string of " ", "o", "x"
+            The gamestate represented as 9-char string of ".", "o", "x"
             Assumes that o moves first.
         o_best ("alpha")
             The highest value found so far for player o's steps
@@ -264,7 +262,7 @@ def get_next_player(gamestate: str) -> Player:
 def possible_moves(gamestate: str) -> Iterator[Coordinates]:
     for row in COORDINATE_VALUES:
         for col in COORDINATE_VALUES:
-            if get_state(gamestate, row, col) == " ":
+            if get_state(gamestate, row, col) == ".":
                 yield (row, col)
 
 
@@ -285,7 +283,7 @@ def get_terminal_state_utility(gamestate: str) -> Utility | None:
                 return +1
             case "x":
                 return -1
-            case " ":
+            case ".":
                 assert False, "Winning triplets cannot contain empty tiles"
             case _:
                 assert_never(player)

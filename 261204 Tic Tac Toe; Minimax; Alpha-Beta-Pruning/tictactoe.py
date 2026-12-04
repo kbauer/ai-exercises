@@ -158,10 +158,8 @@ def add_traceback_to_exceptions[**P, R](func: Callable[P, R]) -> Callable[P, R]:
         try:
             return func(*args, **kwargs)
         except Exception as e:
-            assert e.args and isinstance(e.args[0], str), f".args[0] not a string: {e}"
-            e.args = (
-                e.args[0]
-                + "\nArgTrace: {name}({argstring})".format(
+            e.add_note(
+                "ArgTrace: {name}({argstring})".format(
                     name=getattr(
                         func, "__qualname__", getattr(func, "__name__", repr(func))
                     ),
@@ -171,8 +169,7 @@ def add_traceback_to_exceptions[**P, R](func: Callable[P, R]) -> Callable[P, R]:
                             *(f"{k}={v!r}" for k, v in kwargs.items()),
                         )
                     ),
-                ),
-                *e.args[1:],
+                )
             )
             raise
 
